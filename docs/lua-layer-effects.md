@@ -75,6 +75,17 @@ removeObjectParent('label')            -- detach while preserving placement
 local parent = getObjectParent('badge')
 ```
 
+Gameplay Lua can also attach a **world-space** sprite to an exact animated bone in a BBS model form. The second argument is a one-entry Lua table whose key is a performer tag and whose value is the exact BBS bone/group name (including spaces and punctuation):
+
+```lua
+setObjectParent('sparkle', {boyfriend = 'Left; the Leg'})
+setProperty('sparkle.x', 4) -- local pixel offset from that animated part
+setObjectParent('badge', {sidekick = 'Right Arm'}, true) -- preserve its current placement
+local partParent = getObjectParent('badge') -- returns {sidekick = 'Right Arm'}
+```
+
+The performer key may be a main-character alias (`boyfriend`, `bf`, `player`, `dad`, or `opponent`) or the tag of an extra 3D BBS character. The part name must match a part exposed by that character's active BBS **model form**; names are case-sensitive and are not split or normalized. A 2D-only character, vanilla entity, menu Lua object, or non-model BBS form is not a part target. Attachments use the part's animated transform each rendered frame. The child remains an independent object with editable local position, rotation, and scale; omit `keepPosition` to place its center at the part origin, or pass `true` to preserve its world pose at attachment time. Removing the parent preserves placement by default.
+
 Menu equivalent for offsets: `ui.get('label').x = 40`. Parented 2D menu coordinates are always **pixels**, even between 0 and 1; parented 3D menu coordinates are **blocks**. Gameplay world children use the same stage-local pixel units as gameplay sprites (64 pixels = 1 block). Children follow parent position, rotation, scale, and visual resizing. Their own positions/rotations/scales remain editable. Cyclic links and cross-camera parenting are rejected by the functions. Clearing a parent through the function is preferable to editing the `parent` string directly, because the function can preserve placement.
 
 ## Tweening and editing

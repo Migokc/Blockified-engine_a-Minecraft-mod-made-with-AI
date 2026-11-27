@@ -329,6 +329,13 @@ public final class ExtraCharacterRoster implements AutoCloseable {
         return entries.containsKey(key(tag));
     }
 
+    /** Returns only named 3D BBS performers; 2D sprite characters have no model bones. */
+    public RemotePlayer bbsPlayer(String tag) {
+        if (tag == null) return null;
+        Entry entry = entries.get(key(tag));
+        return entry == null || entry.world2d != null ? null : entry.entity;
+    }
+
     /** Applies a Psych-canvas screen-space outline to either a BBS or 2D extra. */
     public boolean setBorder(String tag, double size, int color) {
         Entry entry = entries.get(key(tag));

@@ -3,6 +3,7 @@ package com.fnfmod.mixin;
 import com.fnfmod.client.render.PerformerRotation;
 import com.fnfmod.client.render.BbsObjectBorderRenderer;
 import com.fnfmod.client.render.PerformerRenderVisibility;
+import com.fnfmod.client.anim.BbsPartTransformCapture;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -43,6 +44,15 @@ public abstract class BbsMorphRendererMixin {
             float tickDelta, PoseStack poseStack, MultiBufferSource buffers, int light,
             CallbackInfoReturnable<Boolean> callback) {
         PerformerRotation.apply(player, poseStack);
+        BbsPartTransformCapture.begin(player);
+    }
+
+    /** Publish the animated-bone snapshot after BBS finishes this performer's form. */
+    @Inject(method = "renderPlayer", at = @At("RETURN"), remap = false)
+    private static void fnfmod$finishBbsPartCapture(AbstractClientPlayer player, float yaw,
+            float tickDelta, PoseStack poseStack, MultiBufferSource buffers, int light,
+            CallbackInfoReturnable<Boolean> callback) {
+        BbsPartTransformCapture.end(player);
     }
 
     /** BBS renders outside Minecraft's buffers; capture its visible form silhouette. */

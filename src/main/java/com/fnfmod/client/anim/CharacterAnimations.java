@@ -1093,6 +1093,11 @@ public final class CharacterAnimations {
         return BbsFsAnimationBridge.hasActiveForm(player);
     }
 
+    /** True when the active BBS model form contains the exact named animated part. */
+    public static boolean hasBbsPart(Player player, String part) {
+        return BbsFsAnimationBridge.hasBone(player, part);
+    }
+
     /** Releases one client-side performer while leaving the active cast intact. */
     public static void release(Player player) {
         BbsFsAnimationBridge.restore(player);

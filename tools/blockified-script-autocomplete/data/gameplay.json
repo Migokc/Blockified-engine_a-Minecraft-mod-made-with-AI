@@ -452,8 +452,8 @@
     },
     "getObjectParent": {
       "args": "child:string",
-      "documentation": "Get the parent tag, if any.",
-      "returns": "string"
+      "documentation": "Get the parent tag or character-to-BBS-part mapping, if any.",
+      "returns": "any"
     },
     "getPixelColor": {
       "returns": "int",
@@ -1175,12 +1175,12 @@
       "documentation": "Sets the object layer in the Scene or inside a group.\n* `tag` - Variable name of the instance or Lua Object nametag.\n* `position` - New position in the Scene/group.\n* `group` *(Optional)* - Variable name of the FlxTypedGroup/FlxSpriteGroup/Array.\n\n**Examples:**\n* `setObjectOrder('boyfriendGroup', getObjectOrder('gfGroup'))` - Sets the Player's Character Group to be a layer behind Girlfriend.\n* `setObjectOrder('iconP1', 0, 'uiGroup')` - Makes Player Icon a layer behind everything else."
     },
     "setObjectParent": {
-      "args": "child:string, parent:string, keepPosition:boolean?",
-      "documentation": "Attach an object to another object. By default its local position becomes 0,0,0, with the parent as its new origin.",
+      "args": "child:string, parent:string|table, keepPosition:boolean?",
+      "documentation": "Attach to another Lua object, or in gameplay Lua to an exact animated part of a BBS model form. By default the child center moves to the parent origin; its own local transform remains editable.",
       "parameters": {
-        "child": "Tag to attach.",
-        "parent": "Parent object tag.",
-        "keepPosition": "True retains the child’s current world-space transform; false resets local position."
+        "child": "Tag of the object to attach.",
+        "parent": "Existing object tag, or a one-entry table mapping a character tag to the exact BBS model-part/bone name; for example `{boyfriend = \"Left; the Leg\"}`. Character-part parenting requires a world-space object and an active BBS model form.",
+        "keepPosition": "True preserves the child’s world-space transform at the moment of attachment; false places its center at the new parent origin."
       },
       "returns": "any"
     },

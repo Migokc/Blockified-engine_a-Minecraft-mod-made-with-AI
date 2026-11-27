@@ -244,6 +244,7 @@ public final class PsychLuaRuntime implements AutoCloseable {
     private static final long DEBUG_LINE_FADE_MS = 1000;
     private static final int DEBUG_LINE_MAX = 20;
     private final Map<String, LuaObject> objects = new LinkedHashMap<>();
+    private LuaObjectParenting.Host objectParentHost;
     /** Budget paired with each isolated Globals, including while its file is loading. */
     private final Map<Globals, BudgetDebugLib> scriptBudgets = new IdentityHashMap<>();
     private static final class WorldEntityBinding {
@@ -1883,7 +1884,7 @@ public final class PsychLuaRuntime implements AutoCloseable {
                 else startTween(tag,id+"."+field,LuaLayerEffects.number(data(id),field),target,seconds,easing);
             }
         });
-        LuaObjectParenting.install(globals,new LuaObjectParenting.Host() {
+        objectParentHost=new LuaObjectParenting.Host() {
             public LuaTable data(String id) { LuaObject o=objects.get(id);return o==null?null:o.effects; }
             public String space(String id) { return cameraGroup(objects.get(id).camera).name(); }
             public org.joml.Matrix4f transform(String id) { return objectTransform(objects.get(id),new HashSet<>()); }
@@ -1897,7 +1898,17 @@ public final class PsychLuaRuntime implements AutoCloseable {
                 if(!world && o.effects.get("parent").optjstring("").isBlank()) m.translate((float)-o.width/2,(float)-o.height/2,0);
                 position(id,m.m30(),m.m31(),m.m32());
             }
-        });
+            public boolean hasCharacterPart(String character,String part) {
+                return host.psychLuaCharacterHasPart(character,part);
+            }
+            public org.joml.Matrix4f characterPartTransform(String character,String part) {
+                return host.psychLuaCharacterPartTransform(character,part);
+            }
+            public org.joml.Matrix4f characterTransform(String character) {
+                return host.psychLuaCharacterTransform(character);
+            }
+        };
+        LuaObjectParenting.install(globals,objectParentHost);
     }
 
     /** Matrix maps an object's centred local pixels into its camera/stage coordinates. */
@@ -1905,18 +1916,32 @@ public final class PsychLuaRuntime implements AutoCloseable {
         var matrix=new org.joml.Matrix4f();
         if(o==null || seen.size()>=32 || !seen.add(o.tag)) return matrix;
         LuaObject parent=objects.get(o.effects.get("parent").optjstring(""));
+        String parentCharacter=o.effects.get("parentCharacter").optjstring("");
+        String parentPart=o.effects.get("parentPart").optjstring("");
+        boolean partParent=!parentCharacter.isBlank() && !parentPart.isBlank();
         boolean world=cameraGroup(o.camera)==CameraGroup.WORLD;
-        if(parent!=null && cameraGroup(parent.camera)==cameraGroup(o.camera)) {
+        if(partParent) {
+            org.joml.Matrix4f part=objectParentHost==null?null:
+                    objectParentHost.characterPartTransform(parentCharacter,parentPart);
+            if(part==null) {
+                org.joml.Matrix4f pending=LuaObjectParenting.pendingTransform(o.effects);
+                if(pending!=null) return pending;
+                part=objectParentHost==null?null:objectParentHost.characterTransform(parentCharacter);
+            } else {
+                LuaObjectParenting.resolvePendingCharacterPart(objectParentHost,o.tag,part);
+            }
+            if(part!=null) matrix.set(part);
+        } else if(parent!=null && cameraGroup(parent.camera)==cameraGroup(o.camera)) {
             matrix.set(objectTransform(parent,seen));
             // Width/height edits are scaling in the visual editor too.
             matrix.scale((float)(parent.width/Math.max(.0001,o.effects.get("parentWidth").optdouble(parent.width))),
                     (float)(parent.height/Math.max(.0001,o.effects.get("parentHeight").optdouble(parent.height))),1);
         }
         double originX = Double.isFinite(o.originX) ? objectOriginDrawX(o)
-                : (parent != null || world ? o.width * 0.5 : 0);
+                : (parent != null || partParent || world ? o.width * 0.5 : 0);
         double originY = Double.isFinite(o.originY) ? objectOriginDrawY(o)
-                : (parent != null || world ? o.height * 0.5 : 0);
-        if (parent == null && !world) {
+                : (parent != null || partParent || world ? o.height * 0.5 : 0);
+        if (parent == null && !partParent && !world) {
             matrix.translate((float) (o.x + originX),
                     (float) (o.y + originY), (float) o.z);
         } else {
@@ -1930,7 +1955,9 @@ public final class PsychLuaRuntime implements AutoCloseable {
     }
 
     private boolean layered(LuaObject o) {
-        return LuaLayerEffects.active(o.effects) || !o.effectKind.isBlank() || !o.effects.get("parent").optjstring("").isBlank();
+        return LuaLayerEffects.active(o.effects) || !o.effectKind.isBlank()
+                || !o.effects.get("parent").optjstring("").isBlank()
+                || !o.effects.get("parentCharacter").optjstring("").isBlank();
     }
 
     /** Final flat-layer transform in the coordinate space shared by masks. */

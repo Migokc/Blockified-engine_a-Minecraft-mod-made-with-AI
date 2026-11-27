@@ -73,10 +73,12 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.nio.file.Path;
@@ -113,6 +115,10 @@ public class GameplayScreen extends Screen implements PsychBuiltinEventHandler.H
     private static final long CURSOR_IDLE_NANOS = 2_000_000_000L;
 
     private final BlockPos machinePos;
+    /** Resolved once on Lua attach; avoids repeating reflective BBS bone lookups per frame. */
+    private final Map<String, Player> psychLuaPartParentPlayers = new HashMap<>();
+    /** Constant stage/world basis for this song; lazily built after orientation is captured. */
+    private org.joml.Matrix4f psychLuaWorldToStage;
     private final SongChart chart;
     private final SongPlayer songPlayer;
     private final PlayMode mode;
@@ -5709,6 +5715,60 @@ public class GameplayScreen extends Screen implements PsychBuiltinEventHandler.H
     public double psychLuaSongLength() { return songPlayer.durationMs(); }
     public double psychLuaSongPosition() { return songPos; }
     public BlockPos psychLuaMachinePosition() { return machinePos; }
+    /** Exact BBS model-part lookup for gameplay-Lua transform parenting. */
+    public boolean psychLuaCharacterHasPart(String character, String part) {
+        Player player = psychLuaBbsCharacter(character, part);
+        if (player == null) return false;
+        psychLuaPartParentPlayers.put(characterKey(character), player);
+        return true;
+    }
+
+    /**
+     * Converts BBS's captured Minecraft-world bone pose into the stage-local pixel
+     * coordinates used by world-space Lua sprites (64 pixels per block).
+     */
+    public org.joml.Matrix4f psychLuaCharacterPartTransform(String character, String part) {
+        Player player = psychLuaPartParentPlayers.get(characterKey(character));
+        if (player == null) return null;
+        return psychLuaCapturedCharacterTransform(player, part);
+    }
+
+    public org.joml.Matrix4f psychLuaCharacterTransform(String character) {
+        Player player = psychLuaPartParentPlayers.get(characterKey(character));
+        return player == null ? null : psychLuaCapturedCharacterTransform(player, "");
+    }
+
+    private org.joml.Matrix4f psychLuaCapturedCharacterTransform(Player player, String part) {
+        org.joml.Matrix4f world = com.fnfmod.client.anim.BbsPartTransformCapture.transform(player, part);
+        if (world == null) return null;
+        if (psychLuaWorldToStage == null) {
+            Direction facing = StageOrientation.facing();
+            Direction right = facing.getCounterClockWise();
+            Vec3 origin = Vec3.atCenterOf(machinePos);
+            psychLuaWorldToStage = new org.joml.Matrix4f()
+                    .identity()
+                    .m00(right.getStepX() / 64f).m01(right.getStepY() / 64f).m02(right.getStepZ() / 64f)
+                    .m10(0).m11(-1f / 64f).m12(0)
+                    .m20(facing.getStepX() / 64f).m21(facing.getStepY() / 64f).m22(facing.getStepZ() / 64f)
+                    .m30((float) origin.x).m31((float) origin.y).m32((float) origin.z)
+                    .invert();
+        }
+        return new org.joml.Matrix4f(psychLuaWorldToStage).mul(world);
+    }
+
+    private Player psychLuaBbsCharacter(String character, String part) {
+        Entity primary = performerEntityForTag(character);
+        if (primary instanceof Player player && CharacterAnimations.hasBbsPart(player, part)) {
+            return player;
+        }
+        Player extra = extraCharacters.bbsPlayer(character);
+        return extra != null && CharacterAnimations.hasBbsPart(extra, part) ? extra : null;
+    }
+
+    private static String characterKey(String character) {
+        return character == null ? "" : character.trim().toLowerCase(Locale.ROOT);
+    }
+
     public double psychLuaBeat() { return conductor.beatAt(Math.max(0, songPos)); }
     public int psychLuaMeterBeat() {
         return (int) Math.min(Integer.MAX_VALUE, currentMeter().pulse);
@@ -9496,6 +9556,8 @@ public class GameplayScreen extends Screen implements PsychBuiltinEventHandler.H
         CharacterAnimations.stop(minecraft == null ? null : minecraft.player);
         restoreMain2DAnchorVisibility();
         extraCharacters.close();
+        com.fnfmod.client.anim.BbsPartTransformCapture.clear();
+        psychLuaPartParentPlayers.clear();
         if (opponentBot != null) {
             opponentBot.remove(minecraft.level == null ? null : minecraft.level.getEntity(botEntityId));
             opponentBot = null;

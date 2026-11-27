@@ -53,16 +53,26 @@ public final class LuaLayerEffectsChecks {
         fade.set("gradientAngle",Double.NaN);close(LuaLayerEffects.number(fade,"gradientAngle"),0,"non-finite property sanitization");
         Map<String,Matrix4f> local=new HashMap<>();local.put("fade",new Matrix4f().translation(50,20,0).rotateZ((float)Math.PI/2));
         local.put("image",new Matrix4f().translation(120,30,0));
+        Map<String,Matrix4f> parts=new HashMap<>();
+        parts.put("boyfriend|Left; the Leg",new Matrix4f().translation(50,20,10));
         LuaObjectParenting.Host parentHost=new LuaObjectParenting.Host(){
             public LuaTable data(String id){return objects.get(id);}
-            public String space(String id){return "screen";}
+            public String space(String id){return id.equals("partSprite")?"world":"screen";}
             public double width(String id){return 100;}public double height(String id){return 100;}
             public Matrix4f transform(String id){
-                Matrix4f m=new Matrix4f(local.getOrDefault(id,new Matrix4f()));String p=data(id).get("parent").optjstring("");
+                Matrix4f m=new Matrix4f(local.getOrDefault(id,new Matrix4f()));
+                String character=data(id).get("parentCharacter").optjstring("");
+                if(!character.isBlank()) return new Matrix4f(characterPartTransform(character,
+                        data(id).get("parentPart").tojstring())).mul(m);
+                String p=data(id).get("parent").optjstring("");
                 return p.isBlank()?m:transform(p).mul(m);
             }
             public void position(String id,double x,double y,double z){local.put(id,new Matrix4f().translation((float)x,(float)y,(float)z));}
             public void localTransform(String id,Matrix4f m){local.put(id,new Matrix4f(m));}
+            public boolean hasCharacterPart(String character,String part){return parts.containsKey(character+"|"+part);}
+            public Matrix4f characterPartTransform(String character,String part){
+                Matrix4f matrix=parts.get(character+"|"+part);return matrix==null?null:new Matrix4f(matrix);
+            }
         };
         LuaObjectParenting.install(globals,parentHost);
         globals.load("setObjectParent('image','fade')").call();
@@ -89,6 +99,32 @@ public final class LuaLayerEffectsChecks {
                 "BBS character part parent tag");
         check(partChild.get("parentPart").tojstring().equals("Left; the Leg"),
                 "BBS part name is preserved verbatim");
+        close(parentHost.transform("partSprite").m30(),50,"part parent initial X");
+        close(parentHost.transform("partSprite").m31(),20,"part parent initial Y");
+        parts.put("boyfriend|Left; the Leg",new Matrix4f().translation(80,40,30));
+        close(parentHost.transform("partSprite").m30(),80,"part parent follows animated X");
+        close(parentHost.transform("partSprite").m31(),40,"part parent follows animated Y");
+        LuaValue partGetter=globals.get("getObjectParent").call(LuaValue.valueOf("partSprite"));
+        check(partGetter.istable() && partGetter.get("boyfriend").tojstring().equals("Left; the Leg"),
+                "BBS parent getter returns the character-to-part map");
+        globals.load("assert(not pcall(function() setObjectParent('image', {boyfriend='Left; the Leg'}) end))")
+                .call();
+
+        local.put("partSprite",new Matrix4f().translation(5,6,7));
+        Matrix4f beforeKeep=new Matrix4f(parentHost.transform("partSprite"));
+        globals.get("setObjectParent").invoke(LuaValue.varargsOf(new LuaValue[]{
+                LuaValue.valueOf("partSprite"), bbsPart, LuaValue.TRUE
+        }));
+        close(parentHost.transform("partSprite").m30(),beforeKeep.m30(),"keep-position part attach X");
+        close(parentHost.transform("partSprite").m31(),beforeKeep.m31(),"keep-position part attach Y");
+        parts.put("boyfriend|Left; the Leg",new Matrix4f().translation(100,50,40));
+        close(parentHost.transform("partSprite").m30(),105,"kept local X follows moved bone");
+        close(parentHost.transform("partSprite").m31(),56,"kept local Y follows moved bone");
+        globals.load("removeObjectParent('partSprite')").call();
+        close(parentHost.transform("partSprite").m30(),105,"part detach preserves world X");
+        close(parentHost.transform("partSprite").m31(),56,"part detach preserves world Y");
+        check(!globals.load("pcall(function() setObjectParent('partSprite', {boyfriend='missing part'}) end)")
+                .call().arg(1).toboolean(), "unknown animated part rejected");
 
         LuaMaskMapping same = LuaMaskMapping.between(new Matrix4f(), 100, 200,
                 new Matrix4f(), 100, 200, 0, 0, 1, 1, 0);

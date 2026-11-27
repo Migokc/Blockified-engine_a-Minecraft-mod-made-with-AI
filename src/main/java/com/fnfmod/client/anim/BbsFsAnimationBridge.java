@@ -73,6 +73,8 @@ final class BbsFsAnimationBridge {
     private static Method morphGet;
     private static Method morphGetForm;
     private static Method morphSetForm;
+    /** Optional BBS accessor for exact animated model-group/bone names. */
+    private static Method formUtilsClientGetBones;
     // BBS Form.lighting (a ValueFloat, 1 = world-lit, 0 = full-bright); set through
     // its one-argument set method. Lets a performer render unlit/flat.
     private static Field formLightingField;
@@ -168,6 +170,13 @@ final class BbsFsAnimationBridge {
             morphGet = findMethod(morphClass, "getMorph", true, 1, Entity.class);
             morphGetForm = findMethod(morphClass, "getForm", false, 0);
             morphSetForm = findMethod(morphClass, "setForm", false, 1, formClass);
+            try {
+                Class<?> formUtilsClient = Class.forName("mchorse.bbs_mod.forms.FormUtilsClient");
+                formUtilsClientGetBones = findOptionalMethod(formUtilsClient, "getBones",
+                        true, 1, formClass);
+            } catch (Throwable ignored) {
+                formUtilsClientGetBones = null;
+            }
             formCopy = findMethod(formUtilsClass, "copy", true, 1, formClass);
             formPlayState = findMethod(formClass, "playState", false, 1, String.class);
             formStates = formClass.getField("states");
@@ -247,6 +256,25 @@ final class BbsFsAnimationBridge {
         } catch (Throwable error) {
             return false;
         }
+    }
+
+    /** True if the player's active BBS form exposes this exact animated bone/group name. */
+    static synchronized boolean hasBone(Player player, String requestedPart) {
+        if (!isAvailable() || player == null || requestedPart == null || requestedPart.isBlank()
+                || formUtilsClientGetBones == null) return false;
+        try {
+            Object morph = morphGet.invoke(null, player);
+            Object form = morph == null ? null : morphGetForm.invoke(morph);
+            Object bones = form == null ? null : formUtilsClientGetBones.invoke(null, form);
+            if (!(bones instanceof Iterable<?> values)) return false;
+            for (Object bone : values) {
+                if (requestedPart.equals(bone)) return true;
+            }
+        } catch (Throwable ignored) {
+            // A non-model BBS form has no bones; it remains a valid character but
+            // cannot be used as an animation-part parent.
+        }
+        return false;
     }
 
     static synchronized List<String> listForms() {
