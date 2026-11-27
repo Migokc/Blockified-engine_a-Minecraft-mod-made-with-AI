@@ -76,6 +76,20 @@ public final class LuaLayerEffectsChecks {
         close(parentHost.transform("image").m31(),30,"keep position attachment");
         check(globals.get("getObjectParent").call(LuaValue.valueOf("image")).tojstring().equals("fade"),"parent getter");
 
+        LuaTable partChild = new LuaTable();
+        partChild.set("parent", LuaValue.NIL);
+        objects.put("partSprite", partChild);
+        local.put("partSprite", new Matrix4f());
+        LuaTable bbsPart = new LuaTable();
+        bbsPart.set("boyfriend", "Left; the Leg");
+        globals.get("setObjectParent").invoke(LuaValue.varargsOf(new LuaValue[]{
+                LuaValue.valueOf("partSprite"), bbsPart
+        }));
+        check(partChild.get("parentCharacter").tojstring().equals("boyfriend"),
+                "BBS character part parent tag");
+        check(partChild.get("parentPart").tojstring().equals("Left; the Leg"),
+                "BBS part name is preserved verbatim");
+
         LuaMaskMapping same = LuaMaskMapping.between(new Matrix4f(), 100, 200,
                 new Matrix4f(), 100, 200, 0, 0, 1, 1, 0);
         check(same != null, "same-space mask mapping");
